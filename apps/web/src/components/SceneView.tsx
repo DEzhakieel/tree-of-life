@@ -1,20 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { WorldRenderer } from '../render/worldRenderer.js';
+import { WorldRenderer, type WorldRendererOptions } from '../render/worldRenderer.js';
 import { Canvas2DRenderer } from '../render/canvas2dRenderer.js';
 import { agents, intervene, requestAgentSummaries } from '../net/session.js';
 import { useStore } from '../store/useStore.js';
 import { topologyEdges } from '../render/topology.js';
 import { SpawnDesigner } from './SpawnDesigner.js';
-
-function hasWebGL(): boolean {
-  try {
-    const c = document.createElement('canvas');
-    const gl = c.getContext('webgl2') ?? c.getContext('webgl');
-    return !!gl;
-  } catch {
-    return false;
-  }
-}
 
 /** Pick an agent → open the genome inspector, fetching its genome on demand. */
 function handlePick(agentId: number): void {
@@ -24,7 +14,7 @@ function handlePick(agentId: number): void {
 }
 
 export function SceneView() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const minimapRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<WorldRenderer | Canvas2DRenderer | null>(null);
   const showMinimap = useStore((s) => s.showMinimap);
@@ -37,53 +27,48 @@ export function SceneView() {
     const minimap = minimapRef.current;
     if (!canvas || !minimap) return;
 
-    if (!hasWebGL()) {
+    const options: WorldRendererOptions = {
+      canvas,
+      minimapCanvas: minimap,
+      agents,
+      onPaint: (iv) => intervene(iv),
+      onPick: handlePick,
+      onZoomChange: (z) => useStore.getState().setCameraZoom(z),
+    };
+
+    const startCanvas2D = (target: HTMLCanvasElement) => {
       setRenderMode('2d');
       useStore.getState().setWebgl(false);
-      const r = new Canvas2DRenderer({
-        canvas,
-        minimapCanvas: minimap,
-        agents,
-        onPaint: (iv) => intervene(iv),
-        onPick: handlePick,
-        onZoomChange: (z) => useStore.getState().setCameraZoom(z),
-      });
+      const r = new Canvas2DRenderer({ ...options, canvas: target });
       rendererRef.current = r;
       return () => { r.destroy(); rendererRef.current = null; };
-    }
+    };
 
+    // Always attempt WebGL first; the previous pre-flight probe could return a
+    // false negative (for example when a context was temporarily unavailable),
+    // silently degrading a capable browser to the 2D path.
     try {
-      const r = new WorldRenderer({
-        canvas,
-        minimapCanvas: minimap,
-        agents,
-        onPaint: (iv) => intervene(iv),
-        onPick: handlePick,
-        onZoomChange: (z) => useStore.getState().setCameraZoom(z),
-      });
+      const r = new WorldRenderer(options);
       rendererRef.current = r;
       setRenderMode('webgl');
       useStore.getState().setWebgl(true);
       return () => { r.destroy(); rendererRef.current = null; };
     } catch (err) {
-      console.warn('WebGL renderer failed, falling back to 2D canvas', err);
-      setRenderMode('2d');
-      useStore.getState().setWebgl(false);
-      const newCanvas = document.createElement('canvas');
-      canvas.parentElement?.insertBefore(newCanvas, canvas);
-      newCanvas.className = canvas.className;
-      newCanvas.style.cssText = canvas.style.cssText;
-      canvas.remove();
-      const r = new Canvas2DRenderer({
-        canvas: newCanvas,
-        minimapCanvas: minimap,
-        agents,
-        onPaint: (iv) => intervene(iv),
-        onPick: handlePick,
-        onZoomChange: (z) => useStore.getState().setCameraZoom(z),
-      });
-      rendererRef.current = r;
-      return () => { r.destroy(); rendererRef.current = null; };
+      console.warn('WebGL unavailable — falling back to Canvas 2D', err);
+      // Three may have claimed the canvas with a WebGL context before failing,
+      // which would prevent a 2D context. Start from a clean canvas in that
+      // case and keep the ref pointing at the element that is actually mounted.
+      let target = canvas;
+      if (!canvas.getContext('2d')) {
+        const fresh = document.createElement('canvas');
+        fresh.className = canvas.className;
+        fresh.style.cssText = canvas.style.cssText;
+        canvas.parentElement?.insertBefore(fresh, canvas);
+        canvas.remove();
+        canvasRef.current = fresh;
+        target = fresh;
+      }
+      return startCanvas2D(target);
     }
   }, []);
 
@@ -100,8 +85,11 @@ export function SceneView() {
       )}
       <div className="pointer-events-none absolute top-14 left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-1.5">
         {renderMode === '2d' && (
-          <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-400 backdrop-blur-sm">
-            2D fallback (no WebGL) — Canvas renderer
+          <div
+            className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-400 backdrop-blur-sm"
+            title="WebGL 2 is unavailable in this browser — the simulation is rendering through Canvas 2D"
+          >
+            Canvas 2D renderer
           </div>
         )}
         {!connected && renderMode !== 'loading' && (

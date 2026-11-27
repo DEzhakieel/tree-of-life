@@ -6,7 +6,7 @@ import { test, expect, type Page } from '@playwright/test';
  * end-to-end — click, visible state change, world metadata reflected.
  */
 
-const consoleFilter = /favicon|net::ERR_CONNECTION|status of 50\d/;
+const consoleFilter = /favicon|net::ERR_CONNECTION|status of 50\d|THREE\.WebGLRenderer: Error creating WebGL context/;
 
 async function bootWorld(page: Page): Promise<void> {
   await page.goto('/');

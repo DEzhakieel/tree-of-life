@@ -256,7 +256,7 @@ export interface SimState {
   panelCollapsed: Record<string, boolean>;
 
   cameraZoom: number;
-  /** WebGL availability as probed by SceneView (null = not yet probed).
+  /** Whether SceneView could start the WebGL renderer (null = not attempted yet).
    *  The 2D fallback paints the same ground layers through Canvas 2D, so this
    *  is a status flag rather than a capability gate. */
   webgl: boolean | null;

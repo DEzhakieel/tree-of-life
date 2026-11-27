@@ -78,7 +78,10 @@ float smoothNu(vec2 p) {
     it += 1.0;
   }
   float mag2 = zre2 + zim2;
-  if (it >= float(uMaxIter) || mag2 <= 1.0) return float(uMaxIter);
+  // Interior points (did not escape) or points that escaped at exactly maxIter
+  // return maxIter as a sentinel. The smooth correction only applies to escaped
+  // points where mag2 > B2; using mag2 <= 1.0 was wrong for large escape radii.
+  if (it >= float(uMaxIter)) return float(uMaxIter);
   float nu = it + 1.0 - log2(log(mag2) / log(uEscapeRadius));
   return clamp(nu, 0.0, float(uMaxIter));
 }
@@ -169,10 +172,16 @@ Layers computeLayers(float nu) {
   Layers L;
   float maxIter = float(uMaxIter);
   L.height = nu / maxIter;
-  // stability of escape phase -> photosynthesis zones
-  L.energy = 0.5 + 0.5 * cos(nu * TAU);
-  // derivative proxy: rate of change of nu between adjacent passes
-  L.moisture = fract(nu) < 0.5 ? 0.3 : 0.7;
+  // Orbit-lifetime fraction: points near the boundary escape quickly (high fract)
+  // giving low energy; stable interior points have low fract, giving high energy.
+  // exp(-k * fract(nu)) is the natural decay of a photosynthesis proxy.
+  L.energy = exp(-fract(nu) * 3.0);
+  // Gradient-magnitude of nu as a true boundary-sensitivity measure.
+  // dFdx/dFdy are the screen-space partial derivatives — mathematically, the
+  // local Lipschitz constant of the escape-time function.
+  float dnux = dFdx(nu);
+  float dnuy = dFdy(nu);
+  L.moisture = clamp(length(vec2(dnux, dnuy)) * 0.4, 0.0, 1.0);
   L.hazard = (nu / maxIter) * (1.0 - L.energy);
   return L;
 }
@@ -269,7 +278,7 @@ export function computeReferenceOrbit(opts: {
   maxIter: number;
   escapeRadius: number;
   fractalType: 'mandelbrot' | 'julia' | 'perlin';
-}): { data: Float32Array; count: number } {
+}): { data: Float64Array; count: number } {
   const { centerX, centerY, cReal, cImag, maxIter, escapeRadius, fractalType } = opts;
   const isJulia = fractalType === 'julia';
   let zre = isJulia ? centerX : 0;
@@ -277,7 +286,10 @@ export function computeReferenceOrbit(opts: {
   const cre = isJulia ? cReal : centerX;
   const cim = isJulia ? cImag : centerY;
   const B2 = escapeRadius * escapeRadius;
-  const data = new Float32Array(maxIter * 4);
+  // Double-precision reference orbit: at deep zoom (< 1e-7) float32 accumulates
+  // rounding errors that corrupt the perturbation deltas. We store as float64 and
+  // the caller packs into a RG32F texture via two f32 channels per component.
+  const data = new Float64Array(maxIter * 4);
   let count = 0;
   let zre2 = zre * zre;
   let zim2 = zim * zim;

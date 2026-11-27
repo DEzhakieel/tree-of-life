@@ -77,6 +77,26 @@ export class GroundPainter {
   private drawSet(map: SetMap, layer: GroundLayer, px: Uint8Array): void {
     const n = Math.min(GROUND_SIZE, map.size);
     const escapeOnly = layer === 'escape';
+
+    // Pass 1: find the maximum escape count so we can normalise the colour
+    // channel — without this, high-esc cells saturate the green channel to white.
+    let maxEsc = 1;
+    for (let y = 0; y < GROUND_SIZE; y++) {
+      const im = this.imMin + (y + 0.5) * this.cell;
+      if (im < CIM_MIN || im >= CIM_MIN + CIM_RANGE) continue;
+      const my = Math.min(n - 1, Math.max(0, Math.floor(((im - CIM_MIN) / CIM_RANGE) * n)));
+      for (let x = 0; x < GROUND_SIZE; x++) {
+        const re = this.reMin + (x + 0.5) * this.cell;
+        if (re < CRE_MIN || re >= CRE_MIN + CRE_RANGE) continue;
+        const mx = Math.min(n - 1, Math.max(0, Math.floor(((re - CRE_MIN) / CRE_RANGE) * n)));
+        const esc = map.escape[my * n + mx] ?? 0;
+        if (esc > maxEsc) maxEsc = esc;
+      }
+    }
+
+    // Pass 2: colourize using the normalised escape fraction t ∈ [0, 1].
+    // Escape scars: deep red at low counts, warming toward amber at high counts.
+    // Bounded set: violet (cool) → bright lavender (deep/persistent).
     for (let y = 0; y < GROUND_SIZE; y++) {
       const im = this.imMin + (y + 0.5) * this.cell;
       if (im < CIM_MIN || im >= CIM_MIN + CIM_RANGE) continue;
@@ -90,9 +110,11 @@ export class GroundPainter {
         const esc = map.escape[i] ?? 0;
         const depth = map.depth[i] ?? 0;
         if (esc > 0) {
-          px[o] = 255;
-          px[o + 1] = Math.min(255, 40 + esc * 0.5);
-          px[o + 2] = 30;
+          // t=0 → deep crimson; t=1 → amber-orange (high escape frequency)
+          const t = esc / maxEsc;
+          px[o]     = 255;
+          px[o + 1] = Math.round(20 + t * 140);  // 20 (dark) → 160 (amber)
+          px[o + 2] = Math.round(10 + t * 20);
           px[o + 3] = 255;
         } else if (!escapeOnly && depth > 0) {
           const t = depth / 255;

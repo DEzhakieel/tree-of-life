@@ -53,28 +53,6 @@ export function createLyapunovState(): LyapunovState {
   };
 }
 
-/** Pack agent (x, y, vx, vy) into a normalised 4D state vector. */
-function packState(a: SimAgent, worldSize: number): [number, number, number, number] {
-  const inv = 1 / worldSize;
-  return [
-    a.x * inv,
-    a.y * inv,
-    (a.vx + 5) / 10,  // vx in [-5,5] → [0,1]
-    (a.vy + 5) / 10,
-  ];
-}
-
-/** Euclidean distance in 4D normalised state space. */
-function dist4(a: Float32Array, b: number, worldSize: number): number {
-  const inv = 1 / worldSize;
-  let sum = 0;
-  for (let k = 0; k < 4; k++) {
-    const d = a[b + k]! - a[b + k]!;
-    sum += d * d;
-  }
-  return Math.sqrt(sum);
-}
-
 function dist4states(
   ax: number, ay: number, avx: number, avy: number,
   bx: number, by: number, bvx: number, bvy: number,

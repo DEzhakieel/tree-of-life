@@ -64,7 +64,7 @@ export interface BootstrapCI {
 }
 
 /**
- * Bias-corrected bootstrap confidence interval for the mean, plus a non-
+ * Percentile bootstrap confidence interval for the mean, plus a non-
  * parametric "significance" surrogate: the proportion of bootstrap means on
  * either side of zero (a cheap, distribution-free p-value proxy).
  *
@@ -141,9 +141,9 @@ export function cohensD(groupA: number[], groupB: number[]): number {
 export function wilsonCI(k: number, n: number, z = 1.959963984540054): { p: number; lo: number; hi: number } {
   if (n === 0) return { p: NaN, lo: NaN, hi: NaN };
   const p = k / n;
-  const denom = 1 + z * z / n;
-  const centre = p + z * z / (2 * n);
-  const margin = (z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))) / denom;
+  const denom = 1 + (z * z) / n;
+  const centre = p + (z * z) / (2 * n);
+  const margin = z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n));
   return {
     p,
     lo: Math.max(0, (centre - margin) / denom),

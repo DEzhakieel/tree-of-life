@@ -107,6 +107,32 @@ describe('mathematics · hypothesis tests return correct p-values at the identit
     assert.ok(near(1 - hi5, lo5, 1e-9));
   });
 
+  it('Wilson score interval matches exact analytical formula (single denom division)', () => {
+    const z = 1.959963984540054;
+    // Empty sample returns NaNs
+    const empty = S.wilsonCI(0, 0);
+    assert.ok(Number.isNaN(empty.p) && Number.isNaN(empty.lo) && Number.isNaN(empty.hi));
+    // Boundary k = 0, n = 10: lo = 0, hi = (z^2 / n) / (1 + z^2 / n) = z^2 / (n + z^2)
+    const w0 = S.wilsonCI(0, 10, z);
+    assert.equal(w0.p, 0);
+    assert.ok(near(w0.lo, 0, 1e-12));
+    assert.ok(near(w0.hi, (z * z) / (10 + z * z), 1e-12));
+    // Boundary k = 10, n = 10: lo = 10 / (10 + z^2), hi = 1
+    const w10 = S.wilsonCI(10, 10, z);
+    assert.equal(w10.p, 1);
+    assert.ok(near(w10.lo, 10 / (10 + z * z), 1e-12));
+    assert.ok(near(w10.hi, 1, 1e-12));
+    // Midpoint k = 5, n = 10: symmetric around 0.5, exact width
+    const w5 = S.wilsonCI(5, 10, z);
+    const denom = 1 + (z * z) / 10;
+    const centre = 0.5 + (z * z) / 20;
+    const margin = z * Math.sqrt(0.25 / 10 + (z * z) / 400);
+    assert.equal(w5.p, 0.5);
+    assert.ok(near(w5.lo, (centre - margin) / denom, 1e-12));
+    assert.ok(near(w5.hi, (centre + margin) / denom, 1e-12));
+    assert.ok(near(1 - w5.hi, w5.lo, 1e-12));
+  });
+
   it('t-CDF via the incomplete beta is exact at t = 0 and in the tail', () => {
     assert.equal(T.pFromT(0, 10), 1);
     assert.ok(near(T.betai(1, 1, 0.3), 0.3), 'I_x(1,1) = x');

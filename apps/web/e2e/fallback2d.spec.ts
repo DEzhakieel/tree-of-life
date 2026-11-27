@@ -6,7 +6,10 @@ import { test, expect, type Page } from '@playwright/test';
  * and draw the topology/boundary overlay.
  */
 
-const consoleFilter = /favicon|net::ERR_CONNECTION|status of 50\d/;
+// Attempting WebGL is the only reliable capability check: Three logs this
+// exact error when the browser refuses a context, then the Canvas 2D fallback
+// takes over. That expected error is not an application failure.
+const consoleFilter = /favicon|net::ERR_CONNECTION|status of 50\d|THREE\.WebGLRenderer: Error creating WebGL context/;
 
 async function bootWorld(page: Page): Promise<void> {
   await page.goto('/');
@@ -45,8 +48,9 @@ test('runs the 2D canvas fallback when WebGL is unavailable', async ({ page }) =
 
   await bootWorld(page);
 
-  const fallbackBadge = page.getByText(/2D fallback \(no WebGL\)/);
+  const fallbackBadge = page.getByText('Canvas 2D renderer', { exact: true });
   await expect(fallbackBadge).toBeVisible();
+  await expect(fallbackBadge).toHaveAttribute('title', /WebGL 2 is unavailable/);
   // The badge used to sit under the left dock, so it was "visible" to the DOM
   // but hidden from the user. Keep it in the top status strip.
   const fallbackBox = await fallbackBadge.boundingBox();

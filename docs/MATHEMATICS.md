@@ -240,6 +240,10 @@ cannot move a recorded result. Each is now covered by a contract test.
 | `vonMisesRng` | `(sign·acos(f) + μ) mod 2π` could return a negative angle for small μ | positive modulo, `[0, 2π)` for every draw |
 | `nextInt(n > 2^32)` | `limit = 0`, so `while (v >= 0)` never terminates | throws `RangeError`; non-integer bounds also throw |
 | all samplers | silent `NaN`/`Infinity` on bad parameters | explicit `RangeError` guards |
+| `wilsonCI` (`research/stats.ts`) | divided `margin` by `denom = 1 + z²/n` twice (`lo = (centre − margin)/denom` where `margin` was already `/denom`), underestimating the half-width by a factor of `1 + z²/n` (e.g. `1.48×` at `n = 8`) | single division `(centre ± margin) / denom`; verified against exact boundary (`k = 0`, `k = n`) and midpoint (`k = n/2`) formulas in `test/mathematics.test.ts` |
+| `bootstrapCI` docstring (`research/stats.ts`) | labeled a percentile bootstrap (`quantile(boot, 0.025)` and `0.975`) as "Bias-corrected bootstrap confidence interval" | corrected docstring to "Percentile bootstrap confidence interval" |
+| `crates/simulation/src/quantum.rs` | dead unreferenced module with literal syntax corruption (`fuum(1e-9)`, missing semicolon on `use super::*`) | syntax restored (`1e-9`, valid test module); active Phase-E quantum telemetry remains in `crates/simulation/src/omics.rs` and `apps/simulation/src/omics.ts` |
+| `lyapunov.ts` dead helpers | unused `packState` and `dist4` (where `dist4` computed `a[b + k] − a[b + k] = 0`) | removed dead helpers while leaving active `dist4states` and `updateLyapunov` untouched |
 
 `logGamma` (Lanczos, g = 7) and an exact `poissonPmf` were added as the
 reference against which the Poisson sampler is tested; the pmf sums to 1 within
@@ -269,12 +273,29 @@ the idealized model.
    switches" description is the idealized operator, not the implemented one.
    The Rust mirror has the same loop, deliberately, so fixing one side alone
    would break bit-exact parity.
-3. **Empty windows return zero.** `mean([]) = 0` and `variance(<2) = 0` in
+3. **Empty windows return zero (`mean([]) = 0`) and empty-ramp OLS points in EWS.**
+   `mean([]) = 0` and `variance(<2) = 0` in
    `packages/shared/src/criticalTransitions.ts`. Downstream statistics therefore
    have defined values on empty windows instead of `NaN`. The M4 analysis does
    not read a slope unless `detectionRate ≥ 0.2` and the bootstrap produced
    `≥ 100` resamples (`MIN_DETECTION`, `MIN_BOOTSTRAP_REPS`); otherwise the
-   slope is rendered `n/a` rather than as a fabricated zero.
+   slope is rendered `n/a` rather than as a fabricated zero. However, in the Q5
+   specification multiverse (`apps/simulation/src/research/ewsMultiverse.ts:547-550`),
+   `analyzeSpec` passes `opts.ramps.map((r) => mean(perRampLead.get(r)![ind]))`
+   directly to `ols()` across all 6 ramp durations $\tau \in \{300, \dots, 1050\}$
+   (whereas `bootstrapSlope` on line 763 filters to non-empty ramps via `NaN`).
+   Whenever a specification has zero detections at a particular $\tau$, `mean([])`
+   injects $0$ into the 6-point OLS regression for that specification:
+   - Across all 1,056 specifications for the variance indicator, 238 have zero
+     detections across all six ramps (yielding an exact `0.0000` slope, concentrated
+     in `preramp-long` and `ewma`), and 172 have $1 \le \text{detections} \le 5$
+     (so at least one ramp is empty).
+   - Restricting the multiverse to the 583 estimable specifications that satisfy
+     the M4 gate (`detect_variance ≥ 0.20`), the share of negative lead-in-stress
+     slopes rises from **59.6%** (all 1,056 specs) to **89.7%** (523/583), and
+     the median slope deepens from **−0.0047** to **−0.0105** stress units/tick.
+     Thus, the `mean([]) = 0` convention diluted the apparent multiverse
+     prevalence of negative slopes toward zero rather than manufacturing it.
 4. **Fitness is a score, not a probability.** In `computeFitness` the component
    weights are
 
@@ -312,14 +333,275 @@ the idealized model.
    do not prove that a chaotically diverging orbit stays close to a reference for
    all inputs. Cross-engine parity is asserted for recorded scenarios and checked
    by `test/parity.test.ts`; it is not a theorem about arbitrary arithmetic.
+8. **In-engine mathematical telemetry observables (`lyapunov.ts`, `replicator.ts`, `tensors.ts`) and `outcomeFingerprint`.**
+   The TypeScript engine computes four auxiliary telemetry fields every tick that
+   are hashed into `outcomeFingerprint(engine)` (`apps/simulation/src/research/snapshot.ts:107`)
+   and pinned in stored experiment manifests (`archetypes.json`, `emergence.json`,
+   `atlas.json`, `complexity.json`). In the Rust engine (`crates/simulation/src/engine.rs:2806-2817`),
+   `selection_entropy`, `fixation_index`, `price_equation_selection`, and
+   `trait_total_variance` are left as `0.0` (only `lyapunov_exponent` is carried
+   on the struct, initialized to `0.0`). On the TypeScript side, their implementations
+   carry the following frozen deviations from textbook definitions:
+   - **Lyapunov estimator (`apps/simulation/src/lyapunov.ts`):** `dist4states`
+     computes Euclidean distance in $[0,1]^4$ without toroidal minimum-image
+     wrapping on $(x,y) \in [0, 2048)^2$, so pairs straddling a periodic boundary
+     produce artificial separation jumps. In addition, the `else if` branch runs
+     at every intermediate tick $k \in \{1, \dots, 9\}$ within `RENORM_INTERVAL = 10`,
+     re-queries the nearest neighbor in the snapshot among currently surviving
+     agents rather than locking pairs at $k = 0$, and divides $\ln(d_1 / d_0)$ by
+     `RENORM_INTERVAL * dt` rather than the elapsed sub-interval $k \cdot \mathrm{dt}$.
+   - **Replicator & Price equation telemetry (`apps/simulation/src/replicator.ts`):**
+     Lines 172–188 compute
+     $$\text{selection} = \sum_{i=1}^{12} x_i (f_i - \bar{f})^2 = \operatorname{Var}_x(f), \qquad \text{transmission} = \sum_{i=1}^{12} x_i \dot{x}_i = \frac{1}{2}\frac{d}{dt}\sum_{i=1}^{12} x_i^2$$
+     under the field name `priceEquation`. By Fisher's fundamental theorem,
+     $\sum_i x_i(f_i - \bar{f})^2 = \operatorname{Var}(f)$ is the **additive fitness
+     variance** (equal to $\dot{\bar{f}}$ under pure replicator dynamics $\dot{x}_i = x_i(f_i - \bar{f})$),
+     whereas the Price equation for a bin trait $z_i$ is $\Delta \bar{z} = \operatorname{Cov}(w_i, z_i) + \mathbb{E}[w_i \Delta z_i]$
+     (and for frequency itself, $\sum_i x_i(f_i - \bar{f}) = 0$ identically).
+     Separately, when `setProjection` is called with PCA eigenvectors from
+     `tensors.ts`, it sets `offset = -mean[0]` (centering projected values around $0$),
+     while `binIndex` maps $[0,1)$ to bins $0\dots 11$, clamping all negative
+     centered projections into bin $0$.
+   - **Trait covariance tensor (`apps/simulation/src/tensors.ts`):** Despite a
+     comment referencing Welford's online algorithm and sample covariance,
+     `updateTensors` executes a two-pass batch computation dividing by the
+     population size $N$ (population covariance $\Sigma_{ab} = \frac{1}{N}\sum_{k=1}^N (x_{ka}-\mu_a)(x_{kb}-\mu_b)$)
+     rather than $N-1$, and `mahalanobisVolume` multiplies only eigenvalues
+     $\lambda_i > 10^{-15}$, computing the scaled **pseudo-determinant**
+     $\det_+(\Sigma)^{1/d} = \bigl(\prod_{\lambda_i > 10^{-15}} \lambda_i\bigr)^{1/d}$
+     rather than $\det(\Sigma)^{1/d}$ (which vanishes whenever $N \le d = 8$).
+9. **Spatial lattice wrapping in `emergence.ts` vs `collapsePredict.ts` and hexatic $\psi_6$ in `biophysics.rs`.**
+   In `apps/simulation/src/research/emergence.ts` (lines 269–390), `moranI`,
+   `contagionIndex`, and `radialCorrelationLength` iterate over open-boundary
+   rook neighbors (`r + 1 < side`, `c + 1 < side`), whereas `spatialStats` in
+   `apps/simulation/src/research/collapsePredict.ts` (lines 222–287) uses periodic
+   toroidal rook neighbors (`(x + 1) % G`, `(y + 1) % G`) matching the simulation
+   torus. In `crates/simulation/src/biophysics.rs` (lines 170–171), the local
+   hexatic bond-orientational accumulation `psi6_re`, `psi6_im`, and `psi6_n` is
+   updated only inside the upper-triangular pair loop (`id_j > id_i`) and not
+   symmetrized back to particle $j$, so `rotational_order` averages the single-sided
+   higher-ID neighbor bonds rather than full symmetric coordination shells.
+10. **Experiment A seed-cluster dependence and Experiment B condition-salted initialization.**
+    - In Experiment A (`apps/simulation/src/research/doomsday.ts:1172-1176`),
+      `selectedMinusDrift` pairs the three selected arms (`weak`, `moderate`,
+      `strong`) against the **same** `drift` control lineage for each of the 7
+      viable ancestor seeds ($7 \times 3 = 21$ contrasts) and resamples all 21
+      contrasts i.i.d. in `pairedCI`. Because 3 contrasts share each drift baseline,
+      resampling at the ancestor-seed cluster level (7 clusters of 3 contrasts)
+      widens the 95% confidence interval on the secondary established-offspring
+      endpoint from `[-0.0594, -0.0104]` to `[-0.4443, -0.0076]` (and on the
+      primary raw-births endpoint from `[-0.0278, +0.1004]` to `[-0.0342, +0.1004]`).
+      In both analyses, the secondary interval remains strictly below zero while
+      the point estimate (`-0.0337`) remains smaller than the pre-registered
+      `-0.10` doomsday floor (`A-DOOM-02` verdict unchanged).
+    - In Experiment B (`apps/simulation/src/research/selfAttack.ts:549`),
+      `runSelfAttack` hashes the intervention signature into the PRNG seed
+      (`fnv1a32(`${config.seed}|${SIGNATURE(config.interventions)}`)`) **before**
+      calling `initialState(rng)`. Consequently, the 8 conditions sharing a nominal
+      seed label (`sa.0`..`sa.7`) draw independent initial founder placements rather
+      than common random numbers (CRN). Within-seed pairing across conditions is
+      therefore an index pairing across independent realizations; unpairing the
+      comparison (Welch/Mann–Whitney across $n=8$ vs $n=8$) yields the same
+      qualitative support for `B-SELF-02c` (`signal` late propagule rate $0.632$
+      vs `control` $0.170$).
 
-## 8. Reproducing the checks
+---
+
+## 8. Analytical derivations for critical transitions and out-of-regime calibration
+
+To ground the empirical findings in `E-EWS-01..12` and `D-PRED-01..05` in
+explicit mathematical theory, this section provides closed-form derivations for
+three core phenomena observed in the simulation program.
+
+### 8.1 Sustain-rule non-invariance under linear ramping ("bar rigidity", M1)
+
+In the early-warning experiments (`ews.ts`, `ewsMultiverse.ts`), the control
+parameter $\mu(t)$ (`metabolismBase`) is held at $\mu_0 = 1$ during burn-in
+$t \in [0, t_{\text{burn}}]$ ($t_{\text{burn}} = 350$) and ramped linearly over
+duration $\tau \in \{300, 450, 600, 750, 900, 1050\}$ toward $\mu_{\max} = 40$:
+
+$$\mu(t) = \mu_0 + (\mu_{\max} - \mu_0)\,\frac{t - t_{\text{burn}}}{\tau}, \qquad t \ge t_{\text{burn}}.$$
+
+Suppose collapse occurs at critical stress $\mu_c = \mu(t_c) \approx 23.7$, so the
+ramp duration prior to collapse is
+
+$$T_{\text{ramp}}(\tau) = t_c(\tau) - t_{\text{burn}} = \frac{\mu_c - \mu_0}{\mu_{\max} - \mu_0}\,\tau = \alpha\,\tau, \qquad \alpha = \frac{\mu_c - \mu_0}{\mu_{\max} - \mu_0} \approx 0.582.$$
+
+Rolling windows of width $W = 60$ and step $\Delta = 15$ produce $N_{\text{pre}}(\tau)$
+post-burn-in, pre-collapse indicator evaluations $V_1, V_2, \dots, V_{N_{\text{pre}}(\tau)}$
+at stress levels $\mu_j = \mu_0 + j\,\delta\mu(\tau)$, where the stress increment
+per window step is
+
+$$\delta\mu(\tau) = \frac{(\mu_{\max} - \mu_0)\,\Delta}{\tau} \propto \tau^{-1}, \qquad N_{\text{pre}}(\tau) = \left\lfloor \frac{\alpha\,\tau}{\Delta} \right\rfloor \propto \tau.$$
+
+Under the pre-registered detection rule (`criticalTransitions.ts:276-286`), a
+warning is declared at the **earliest** window index $i \in \{1, \dots, N_{\text{pre}}(\tau)\}$
+satisfying both:
+1. $V_i \ge \theta$, where $\theta = \hat{m}_{\text{base}} + k\,\hat{s}_{\text{base}}$ ($k = 1.5$), and
+2. the suffix exceedance fraction satisfies
+
+$$S(i; \tau) \equiv \frac{1}{N_{\text{pre}}(\tau) - i + 1}\sum_{j=i}^{N_{\text{pre}}(\tau)} \mathbb{I}(V_j \ge \theta) \ge s_{\min} \quad (s_{\min} = 0.70).$$
+
+**Proposition 1 (Sustain-rule dilution of early crossings).** *Suppose an
+indicator $V(\mu)$ has stress-dependent exceedance probability
+$p(\mu) = \Pr(V(\mu) \ge \theta)$ that is non-decreasing in $\mu \in [\mu_0, \mu_c]$.
+In the continuum limit $N_{\text{pre}}(\tau) \to \infty$, the expected suffix
+exceedance fraction from stress level $\mu_i = \mu(t_i)$ to $\mu_c$ is*
+
+$$\bar{P}(\mu_i) = \frac{1}{\mu_c - \mu_i}\int_{\mu_i}^{\mu_c} p(\mu)\,d\mu,$$
+
+*which is invariant to $\tau$. However, for finite window count $N_{\text{pre}}(\tau) \propto \tau$,
+the sample variance of the suffix average $S(i; \tau)$ at fixed stress $\mu_i$ scales as*
+
+$$\operatorname{Var}\bigl(S(\mu_i; \tau)\bigr) \approx \frac{1 + 2\sum_{m=1}^{\infty}\rho_m}{N_{\text{rem}}(\mu_i, \tau)}\,\bar{V}(\mu_i) \propto \tau^{-1}, \qquad N_{\text{rem}}(\mu_i, \tau) = \frac{\mu_c - \mu_i}{\delta\mu(\tau)} = \frac{(\mu_c - \mu_i)\tau}{(\mu_{\max}-\mu_0)\Delta}.$$
+
+*Consequently, whenever the asymptotic suffix exceedance rate at early stress
+$\mu_i$ lies below the sustain bar ($\bar{P}(\mu_i) < s_{\min} = 0.70$), the
+probability of an early upward fluctuation clearing $S(\mu_i; \tau) \ge s_{\min}$
+decays exponentially with $\tau$ by a large-deviations / Berry–Esseen bound:*
+
+$$\Pr\bigl(S(\mu_i; \tau) \ge s_{\min}\bigr) \le \exp\!\left(-c\,\tau\,\bigl(s_{\min} - \bar{P}(\mu_i)\bigr)^2\right) \xrightarrow{\tau \to \infty} 0.$$
+
+*Proof.* At fast ramps ($\tau = 300$), $N_{\text{rem}}(\mu_i, 300)$ is small
+(e.g. $8\text{--}12$ windows), so moderate positive excursions above $\theta$ easily
+achieve $S(\mu_i; 300) \ge 0.70$, producing large apparent leads in stress units
+$\Delta\mu_{\text{lead}} = \mu_c - \mu_i$. As $\tau$ increases to $1050$,
+$N_{\text{rem}}(\mu_i, \tau)$ grows by $3.5\times$ while the indicator $V(\mu)$
+for raw population actually *falls* near $\mu_c$ (see §8.2 below), so
+$\bar{P}(\mu_i) < s_{\min}$ over the entire ramp. The earliest index $i$ able to
+satisfy $S(i; \tau) \ge s_{\min}$ is pushed into the terminal tail where
+$N_{\text{rem}} \sim O(1)$ windows remain before $t_c$, yielding
+$\Delta t_{\text{lead}}(\tau) = O(\Delta)$ ticks and therefore a stress lead
+
+$$\Delta\mu_{\text{lead}}(\tau) = \frac{\mu_{\max} - \mu_0}{\tau}\,\Delta t_{\text{lead}}(\tau) \propto \tau^{-1},$$
+
+which has strictly negative slope $\frac{d}{d\tau}\Delta\mu_{\text{lead}}(\tau) < 0$. $\square$
+
+### 8.2 Demographic-noise variance collapse near an absorbing extinction boundary (M3)
+
+Standard critical-slowing-down (CSD) theory models an order parameter $x(t)$ near
+a saddle-node bifurcation via an additive-noise Ornstein–Uhlenbeck process
+
+$$dx = -\lambda(\mu)\,(x - x^*(\mu))\,dt + \sigma\,dW_t,$$
+
+where $\lambda(\mu) \to 0^+$ as $\mu \to \mu_c$ and $\sigma > 0$ is **constant**,
+yielding stationary variance $\operatorname{Var}(x) = \frac{\sigma^2}{2\lambda(\mu)} \to \infty$.
+
+In an individual-based birth–death population $N(t) \in \mathbb{Z}_{\ge 0}$,
+however, $N = 0$ is an **absorbing boundary** and demographic fluctuations are
+Poissonian (shot noise): over an infinitesimal interval $dt$, births $B \sim \text{Poisson}(b(N,\mu)N\,dt)$
+and deaths $D \sim \text{Poisson}(d(N,\mu)N\,dt)$ have infinitesimal variance
+proportional to population size $N$.
+
+**Proposition 2 (Non-monotonicity of raw population variance under demographic noise).**
+*Consider the diffusion (system-size / Kramers–Moyal) approximation of a
+density-dependent birth–death process with per-capita birth rate $b(N, \mu)$ and
+per-capita mortality $d(N, \mu)$:*
+
+$$dN_t = N_t\,\bigl(b(N_t, \mu) - d(N_t, \mu)\bigr)\,dt + \sqrt{N_t\,\bigl(b(N_t, \mu) + d(N_t, \mu)\bigr)}\,dW_t.$$
+
+*Let $N^*(\mu) > 0$ be a quasi-stationary equilibrium ($b(N^*,\mu) = d(N^*,\mu) = r^*(\mu)$)
+that approaches extinction continuously or through progressive carrying-capacity
+erosion ($N^*(\mu) \to 0^+$ as $\mu \to \mu_c$). Linearizing around $N^*(\mu)$
+with $x_t = N_t - N^*(\mu)$ gives the local recovery rate*
+
+$$\lambda(\mu) = -N^*(\mu)\,\frac{\partial}{\partial N}\bigl(b(N,\mu) - d(N,\mu)\bigr)\Big|_{N=N^*(\mu)} = N^*(\mu)\,\kappa(\mu),$$
+
+*where $\kappa(\mu) = \partial_N(d - b)|_{N^*} > 0$ is the per-capita crowding
+sensitivity, and local diffusion coefficient $g(N^*(\mu)) = 2\,N^*(\mu)\,r^*(\mu)$.
+The quasi-stationary variance of the raw population $N_t$ is therefore*
+
+$$\operatorname{Var}(N_t) \approx \frac{g(N^*(\mu))}{2\,\lambda(\mu)} = \frac{2\,N^*(\mu)\,r^*(\mu)}{2\,N^*(\mu)\,\kappa(\mu)} = \frac{r^*(\mu)}{\kappa(\mu)},$$
+
+*or, more generally, when environmental and behavioral variance scale as
+$g(N) = \sigma_{\text{dem}}^2 N + \sigma_{\text{env}}^2 N^2$ while recovery
+rate satisfies $\lambda(\mu) \propto (N^*(\mu))^\gamma$:*
+
+$$\operatorname{Var}(N_t) \approx \frac{\sigma_{\text{dem}}^2 N^*(\mu) + \sigma_{\text{env}}^2 (N^*(\mu))^2}{2\,\lambda(\mu)} \propto (N^*(\mu))^{1 - \gamma}.$$
+
+*In every regime with $\gamma < 1$ (including transcritical depletion and finite-window
+ramp attrition where $N_t$ falls from $221$ toward the collapse threshold $N_{\text{coll}} = 20$),
+the $N^*(\mu)$ numerator damping dominates as $N^*(\mu) \to 0$, forcing
+$\operatorname{Var}(N_t)$ to **decrease** prior to extinction.*
+
+*By contrast, applying the variance-stabilizing transformations tested in the Q5
+multiverse (`order = cv` or `order = log`) rescales the fluctuation amplitude by
+the local mean:*
+
+$$\operatorname{CV}^2(N_t) = \frac{\operatorname{Var}(N_t)}{(N^*(\mu))^2} \propto \frac{1}{N^*(\mu)\,\lambda(\mu)}, \qquad \operatorname{Var}\bigl(\ln(1 + N_t)\bigr) \approx \frac{\operatorname{Var}(N_t)}{(1 + N^*(\mu))^2}.$$
+
+*Dividing by $(N^*(\mu))^2$ removes the vanishing-population numerator and restores
+monotone divergence as $N^*(\mu)\lambda(\mu) \to 0$.* $\square$
+
+This analytical result directly explains why, in the Q5 multiverse
+(`ews-multiverse.md` §"By analysis axis: AUC vs tau"), switching the order parameter
+from raw population (`pop`, median AUC slope $-0.00026$, 14% flattened, **not-supported**)
+to the coefficient of variation (`cv`, median AUC slope $-0.00003$, 89% slope reduction,
+91% flattened, **supported**) or `log(1 + N)` (`log`, median AUC slope $-0.00001$,
+95% slope reduction) eliminates the AUC decline across ramp durations.
+
+### 8.3 Logit variance inflation and recalibration slope divergence under covariate shift (Experiment D)
+
+In Experiment D (`collapsePredict.ts`), an L2-regularized logistic regression
+classifier is fit on standardized early-window features $z \in \mathbb{R}^p$
+($p = 14$, $\lambda = 0.5$) from training regimes $\mathcal{D}_{\text{train}}$,
+producing weight vector $\hat{w} \in \mathbb{R}^p$ and intercept $\hat{\beta}_0$,
+with predicted logit $\eta(z) = \hat{\beta}_0 + \hat{w}^\top z$ and probability
+$\hat{p}(z) = \sigma(\eta(z)) = (1 + e^{-\eta(z)})^{-1}$.
+
+Calibration on the held-out test regimes $\mathcal{D}_{\text{test}}$ is evaluated
+by fitting a two-parameter logistic recalibration model (`collapsePredict.ts:731-766`):
+
+$$\Pr(Y = 1 \mid \eta) = \sigma(a + b\,\eta), \qquad \eta = \ln\frac{\hat{p}}{1 - \hat{p}},$$
+
+via unpenalized Newton–Raphson maximum likelihood over 35 iterations.
+
+**Proposition 3 (Quasi-complete separation and recalibration slope blow-up under covariate shift).**
+*Let $\eta_i = \hat{\beta}_0 + \hat{w}^\top z_i$ be the test logits for
+$i = 1, \dots, n_{\text{test}}$, standardized using the training mean $\mu_{\text{train}}$
+and standard deviation $s_{\text{train}}$. Under a shift to unseen mutation supply
+(`elevated` $\times 4$) and unseen intermediate metabolic regimes (`P3, P4, P5`),
+suppose early population depletion shifts the standardized test feature vector by
+$\Delta z = (\mu_{\text{test}} - \mu_{\text{train}}) / s_{\text{train}}$ along the
+direction of $\hat{w}$ while the conditional outcome boundary shifts by $\delta_0$:*
+
+1. *The predicted probabilities $\hat{p}_i = \sigma(\eta_i)$ saturate into the
+   upper bin $[0.8, 1.0]$ (in Experiment D, 77 of 92 test runs have $\hat{p}_i \in [0.8, 1.0]$
+   with mean predicted probability $0.993$ vs observed collapse rate $72.7\%$),
+   yielding $\text{ECE} = 0.250 > 0.10$ and negative Brier skill ($-0.060$).*
+2. *In the unpenalized 2-parameter recalibration fit $\max_{a,b} \ell(a,b) = \sum_{i=1}^n \bigl[y_i \ln \sigma(a + b\eta_i) + (1-y_i)\ln(1 - \sigma(a + b\eta_i))\bigr]$,
+   the Fisher information (Hessian) matrix is*
+
+   $$H(a,b) = \sum_{i=1}^n \pi_i(1 - \pi_i)\begin{pmatrix} 1 & \eta_i \\ \eta_i & \eta_i^2 \end{pmatrix}, \qquad \pi_i = \sigma(a + b\eta_i).$$
+
+   *When $\hat{p}_i$ is clamped at $1 - \varepsilon$ ($\varepsilon = 10^{-6}$,
+   $\eta_{\max} = \ln((1-\varepsilon)/\varepsilon) = 13.8155$) for a cluster of runs
+   and a threshold $\eta^*$ nearly separates the lower-logit persistence runs
+   from higher-logit collapse runs (quasi-complete separation in 1D logit space),
+   the unpenalized MLE $(\hat{a}, \hat{b})$ diverges along the ray $a + b\eta^* = 0$
+   with $\hat{b} \to +\infty$ and $\hat{a} = -\hat{b}\eta^* \to -\infty$. With the
+   Newton step damped only by the diagonal ridge $10^{-9}$ (`collapsePredict.ts:747-749`)
+   and terminated at 35 iterations, $(\hat{a}, \hat{b})$ arrests at
+   $\hat{b} = 379{,}685.813$ and $\hat{a} = -15{,}268{,}131.603$ ($\hat{a}/\hat{b} \approx -40.21$).*
+
+*Proof.* At each Newton step, $\pi_i(1-\pi_i) \to 0$ exponentially for all points
+with $\eta_i \ne \eta^*$, so $H_{00} H_{11} - H_{01}^2 \to 0^+$ and the Newton
+increment $\Delta b = (H_{00} g_1 - H_{01} g_0)/\text{det}(H)$ grows exponentially
+until the $10^{-9}$ diagonal floor activates at iteration $\sim 25\text{--}35$.
+Note that while $\hat{b} \gg 1$ reflects numerical quasi-separation in the
+unregularized recalibration fit rather than timid probability predictions, the
+non-parametric calibration metrics—$\text{ECE} = 0.250$ (registered threshold $\le 0.10$)
+and $\text{Brier} = 0.244 > \text{Brier}_{\text{base}} = 0.230$ (Brier skill $-0.060$,
+registered threshold $\ge 0.10$)—independently and robustly refute `D-PRED-03`. $\square$
+
+## 9. Reproducing the checks
 
 ```bash
 cd apps/simulation
 npx tsx test/mathContracts.test.ts     # 27 contract tests
+npx tsx test/mathematics.test.ts       # 22 statistical & identity tests (incl. wilsonCI)
 npx tsc --noEmit
-npm test -- --fast                     # 49/58 files; includes determinism + M4
+npm test -- --fast                     # 52/52 fast test files pass
 ```
 
 The contract tests use fixed seeds and tolerances at roughly five standard
@@ -345,7 +627,7 @@ for (let i = 0; i < 200; i++) {
 }
 ```
 
-## 9. What this does not establish
+## 10. What this does not establish
 
 It does not show that the model is biologically or physically correct, that the
 early-warning claims are true, or that the engine is free of numerical error. It

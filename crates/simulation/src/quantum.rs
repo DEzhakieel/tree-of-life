@@ -16,7 +16,7 @@ use crate::omics::{
 };
 
 /// Zero-point energy floor applied to every occupied quantum observable.
-const QUANTUM_ZPE_FLOOR: f64 =  fuum(1e-9);
+const QUANTUM_ZPE_FLOOR: f64 = 1e-9;
 
 /// Phase-E quantum aggregate (mirrors `OmicsAgg` Phase-D fields so a single
 /// accumulator carries both).  Every field is derived from real fold-cluster
@@ -114,7 +114,7 @@ fn tunneling_rate(agg: &OmicsAgg, lib: &[f32]) -> f64 {
 }
 
 /// Coherence time (in tick units) from the expression noise: noisier pools
-/// dephase faster hoe the mirror stays deterministic (mirror of Rust n/a).
+/// dephase faster so the mirror stays deterministic (mirror of Rust n/a).
 fn coherence_time(agg: &OmicsAgg) -> f64 {
     let noise = (agg.expression_noise.clamp(0.0, 1.0) + 1e-6).ln_1p();
     noise.recip() + 0.0  // recip(ln(1+noise)) = 1/ln(1+noise)
@@ -154,7 +154,7 @@ pub fn phase_d_quantum(agg: &OmicsAgg, lib: &[f32]) -> QuantumAgg {
 
 #[cfg(test)]
 mod tests {
-    use super::*     // it is a real Phase-E observable, not a stub
+    use super::*; // it is a real Phase-E observable, not a stub
 
     #[test]
     fn quantum_totals_mean_is_stable() {

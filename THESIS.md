@@ -74,7 +74,22 @@ and detection-bar rigidity.
 The broader claim is methodological. Emergence should be adjudicated by a
 falsifier-first ledger with artifact-level reproducibility, not by narrative or
 internal "rigor" scores; and deterministic replay should be treated as an
-instrument for measuring response functions, not as an engineering nicety.
+instrument for measuring response functions, not as an engineering nicety. We
+demonstrate that protocol across four registered follow-up experiments
+(**Experiments A–D**, 19 claims): evolutionary doomsday in a Life-like cellular
+automaton (`A-DOOM-01..04`, all 4 **not supported** — no reproduction–robustness
+trade-off clearing the −0.10 retention floor), two-scale self-attacking
+reproduction (`B-SELF-01..04` — scale-2 nest collapse while local division
+persists **supported**, inter-scale signalling rescue **supported** at +0.462
+propagules/tick, germline boundary alone and super-additivity **refuted**), a
+736-run colony kill-switch map (`C-KILL-01..05` — removing the 40% most
+participatory cells destroys 9/16 colonies vs 3/16 uniform random and density-matched
+controls **supported**, whereas geometric core, rim, interface seal, 100-tick
+pause, and lesion location are not kill switches), and held-out early collapse
+prediction across 192 agent-engine runs (`D-PRED-01..05` — unseen-condition
+ranking transports with test AUC 0.885 [0.825, 0.941] and spatial structure adds
++0.110 ΔAUC over temporal features **supported**, while out-of-condition
+probability calibration is **refuted** with ECE 0.250 and Brier skill −0.060).
 
 ---
 
@@ -331,7 +346,130 @@ more slowly. It does **not** license "warning skill degrades" as a general claim
 that is the specification-dependent part. It also does not identify the mechanism
 — no axis level met the pre-registered bar, and the closest (an adaptive bar, 89%
 of specifications flattened against a 90% bar) is reported as close, not as
-established.
+established. Closed-form analytical derivations for sustain-rule dilution ("bar
+rigidity", Proposition 1) and demographic-noise variance collapse near an
+absorbing extinction boundary (Proposition 2) are given in
+[`docs/MATHEMATICS.md`](docs/MATHEMATICS.md) §8.
+
+## 5B. Four registered follow-up experiments (Experiments A–D)
+
+Beyond the early-warning vertical (`E-EWS-01..12`), the claim ledger registers
+four self-contained causal and predictive experiments (`A-DOOM`, `B-SELF`,
+`C-KILL`, `D-PRED`; 19 registered claims in [`docs/CLAIMS.md`](docs/CLAIMS.md)
+§§2–4, 6). Each freezes its effect floor, viability/label gate, and decision rule
+before opening confirmatory seeds.
+
+### 5B.1 Experiment A — Evolutionary doomsday (`A-DOOM-01..04`)
+
+- **Question & model:** Does selection for maximal reproduction evolve rules that
+  are more fragile to sudden environmental shocks? Over a $32 \times 32$ toroidal
+  Life-like cellular automaton ($B0$ forbidden; 18-bit heritable rule), four arms
+  (`drift`, `weak` top 50%, `moderate` top 25%, `strong` top 12.5%) evolve for 20
+  generations from 8 shared viable ancestors (`dd.a`..`dd.h`) under two fitness
+  definitions: **raw births** ($0 \to 1$ transitions, primary) and **established
+  offspring** (newborns surviving 5 ticks, secondary, added because raw births
+  saturate at the 40,960 period-2 ceiling). Endpoints are assayed on held-out
+  soups under three sudden post-evolution shocks (flip noise, mortality pulse,
+  asynchronous compute budget). The pre-registered doomsday floor (`A-DOOM-02`)
+  requires `selected − drift` retention change $\le -0.10$.
+- **Result:** All four claims (`A-DOOM-01..04`) are **not supported** under both
+  endpoints (`research/output/doomsday.md`). On the primary raw-births endpoint,
+  Spearman $\rho(\text{repro gain}, \Delta\text{retention}_{\text{noise}}) = -0.087$
+  $[-0.461, 0.286]$ and median `selected − drift` is $+0.018$ $[-0.028, +0.100]$
+  (seed-cluster bootstrap $[-0.034, +0.100]$). On the secondary established-offspring
+  endpoint, $\rho = -0.282$ $[-0.645, 0.122]$ and median `selected − drift` is
+  $-0.034$ (i.i.d.-pair CI $[-0.059, -0.010]$; ancestor-seed cluster CI
+  $[-0.444, -0.008]$), a small negative contrast that reaches roughly one-third
+  of the pre-registered $-0.10$ doomsday floor, with no dose trend ($\rho = -0.19$,
+  $p = 0.352$).
+
+### 5B.2 Experiment B — Self-replication that attacks itself (`B-SELF-01..04`)
+
+- **Question & model:** Can lower-level Darwinian selection destroy higher-level
+  reproduction while lower-level division persists, and which cross-scale
+  mechanism rescues it? On a $40 \times 40$ torus ($8\text{ seeds} \times 8\text{ conditions} \times 1{,}200\text{ ticks}$),
+  cells divide locally (**Scale 1**) and maintain persistent site-level nests that
+  emit propagules (**Scale 2**) when nest integrity and charge exceed threshold.
+  Non-builder mutants ($b_i = 0$) save the build cost, divide faster within their
+  lineage's nest club good, dilute builders, and collapse scale-2 propagule
+  output. A $2^3$ factorial tests `cost` (penalizing rapid local division),
+  `boundary` (germline sequestration sealing `build = 1` in propagules), and
+  `signal` (nests suppressing nearby defector births).
+- **Result (`research/output/self-attack.md`):**
+  - **B-SELF-01 supported:** In control runs, local birth retention is $1.078$
+    $[1.072, 1.085]$ while propagule retention collapses to $0.113$ $[0.049, 0.194]$
+    and builder fraction retention to $0.161$ $[0.094, 0.247]$ (75% of control
+    runs decouple at median tick 895).
+  - **B-SELF-02a/b/c:** `signal` alone rescues late propagule rate by $+0.462$
+    $[0.260, 0.635]$ propagules/tick above the $0.351$ ($2\text{ SD}$) floor
+    (**B-SELF-02c supported**, 0% decoupled); `cost` alone raises propagules by
+    $+0.258$ $[0.049, 0.508]$, positive but below the $0.351$ floor (**B-SELF-02a
+    inconclusive**); `boundary` alone yields $-0.074$ $[-0.202, 0.034]$
+    (**B-SELF-02b refuted**).
+  - **B-SELF-03 inconclusive & B-SELF-04 refuted:** Late builder fraction strongly
+    tracks propagule output ($\rho = 0.868$ $[0.778, 0.924]$), but local birth
+    rate also correlates negatively ($\rho = -0.527$ $[-0.709, -0.293]$), violating
+    the $|\rho| < 0.50$ exclusivity bound (**B-SELF-03 inconclusive**). The
+    three-way combination is sub-additive (interaction $-0.090$ $[-0.460, 0.269]$,
+    **B-SELF-04 refuted**) because `signal` alone already saturates rescue.
+
+### 5B.3 Experiment C — The kill-switch map (`C-KILL-01..05`)
+
+- **Question & model:** Which directed perturbation destroys a self-sustaining
+  emergent colony, and is reproductive participation a correlate or a high-leverage
+  target beyond age and local density? Across 16 seeds $\times$ 46 runs (736 runs)
+  on a $48 \times 48$ torus (750 ticks, perturbation at tick 250), occupied cells
+  produce a component-mixed public good proportional to $(n/4)^2$ that gates
+  division at quorum $S_{\min} = 3.0$. At tick 250, 40% lesions target geometric
+  `core`, `rim`, top lifetime `participation`, density-`matched`, `ageMatched`, or
+  uniform `random` cells, alongside core–periphery `seal`, `randomEdges`, 100-tick
+  pauses (`delay*`), a 6-level dose curve ($5\%\text{--}40\%$), and a 10-point
+  radial/azimuthal location sweep.
+- **Result (`research/output/kill-switch.md`):**
+  - **C-KILL-01 & C-KILL-02 supported:** Removing the 40% most participatory cells
+    destroys 9/16 (56%) colonies vs 3/16 (19%) for uniform random ($\Delta = 0.38$
+    $[0.06, 0.63]$, floor $0.30$), 0/16 for age-matched ($\Delta = 0.56$
+    $[0.31, 0.81]$), and 3/16 for density-matched ($\Delta = 0.38$ $[0.19, 0.63]$,
+    where the 3 density kills are a strict subset of the 9 participation kills).
+  - **C-KILL-03 inconclusive, C-KILL-04 & C-KILL-05 supported:** Core–periphery
+    interface sealing destroys 0/16 colonies (`seal − randomEdges` loss $0.012$
+    $[-0.017, 0.040]$, below the $0.173$ floor; **C-KILL-03 inconclusive**). A
+    100-tick pause of top-participation cells destroys 0/16 colonies and 12/16
+    recover to $\ge 90\%$ of paired control final population (**C-KILL-04
+    supported**). Compact 40% lesions destroy 0/16 across all 10 locations
+    (`centre − rim` loss $-0.002$ $[-0.045, 0.040]$ within $\pm 0.15$; **C-KILL-05
+    supported**).
+
+### 5B.4 Experiment D — Predicting collapse before it is visible (`D-PRED-01..05`)
+
+- **Question & model:** Can an evolving colony's late collapse (ticks 500–599 mean
+  alive $< 10$ vs persistence $\ge 30$) be predicted purely from early-window
+  features (ticks 40–140, 14 features across population, temporal, entropy,
+  spatial structure, and energy) on unseen mutation rules and parameter regimes?
+  192 runs of the full agent engine span 24 conditions ($3\text{ mutation scales} \times 8\text{ metabolic/food regimes}$),
+  split strictly into 10 training conditions (`d.c0`..`d.c7`, 62 labelled runs)
+  and 14 held-out test conditions (`d.c8`..`d.c15`, 92 labelled runs: 59 collapse,
+  33 persist) with zero shared seeds or conditions.
+- **Result (`research/output/collapse-predict.md`):**
+  - **D-PRED-01 & D-PRED-05 supported (ranking transports and spatial structure
+    adds value):** The full 14-feature L2-penalized logistic model achieves
+    held-out test AUC **0.885** (condition-cluster 95% CI $[0.825, 0.941]$), and
+    adding spatial structure to temporal features raises test AUC by $+0.110$
+    $[0.046, 0.238]$ (from $0.775$ to $0.885$; removing structure drops full AUC
+    to $0.713$).
+  - **D-PRED-02 inconclusive & D-PRED-03 refuted (probabilities miscalibrate
+    under regime shift):** While the full model beats the 2-feature population
+    baseline by $+0.173$ AUC $[0.103, 0.288]$, covariate shift pushes 77 of 92
+    test predictions into the $[0.8, 1.0]$ bin (mean predicted $0.993$ vs observed
+    $72.7\%$), yielding negative Brier skill ($-0.060 < 0.10$, **D-PRED-02
+    inconclusive**), test ECE $0.250 > 0.20$, and quasi-complete separation in
+    unpenalized logit recalibration ($\text{slope} = 379{,}686$, **D-PRED-03
+    refuted**; see Proposition 3 in [`docs/MATHEMATICS.md`](docs/MATHEMATICS.md) §8.3).
+  - **D-PRED-04 refuted:** The 2-feature entropy-only model achieves test AUC
+    **0.812** $[0.733, 0.881]$, refuting the pre-registered $< 0.70$ null; the
+    signal comes entirely from early spatial entropy (species Shannon entropy
+    alone is at chance, test AUC $0.500$), and entropy is redundant once spatial
+    structure is present (`full − entropy` AUC is also $0.885$).
 
 ## 6. From platform to programme: the inference gap
 
@@ -341,14 +479,14 @@ artifacts that let a skeptical reader redo the analysis. The gap analysis:
 
 | Requirement | Current state | Next artifact |
 |---|---|---|
-| **Theory** | Verbal expectation of critical slowing down | Derive AUC(τ) for a ramped fold with demographic noise; predict the slope sign and magnitude |
-| **Mechanism** | Q3 rejection is phenomenological; 1,056-spec multiverse run, no axis level met the bar; M4 mutation-supply ablation refuted (E-EWS-12) | Q5 M1–M4 ablations: standing-variation and crossover arms (M4), 32–64 seeds |
-| **Causal identification** | Determinism + replay implemented | Q7 impulse-response experiment; placebo ramps; dose–response |
-| **Scaling** | Single N ≈ 300–500 | Q8 finite-size sweep, 100–2000 |
-| **Generalization** | One ecology, one genotype–phenotype map | Substrate (agents/particles/lattice/graph) and topology (torus/cylinder/sphere/Möbius/Klein) replication |
-| **Statistics** | n = 8 seeds; hierarchical bootstrap + 1,056-spec multiverse implemented | 32–64 seeds; power analysis pre-registered |
-| **Open-endedness** | Ladder O0–O9, internal rungs | Bedau evolutionary activity, novelty rate, major-transition detector, with falsifiers |
-| **Artifacts** | Digests, manifests, dashboard | One-command replication package; archived manifests; analysis code frozen before data |
+| **Theory** | Analytical derivations for M1 bar rigidity, M3 demographic-noise variance collapse, and Exp D logit recalibration divergence in `docs/MATHEMATICS.md` §8 | Extend closed-form AUC($\tau$) approximations to multi-species adaptive systems |
+| **Mechanism** | Q3 rejection is phenomenological; 1,056-spec multiverse run, no axis level met the bar; M4 mutation-supply ablation refuted (E-EWS-12); Experiments A–D (19 claims) resolved | Q5 M1–M4 ablations: standing-variation and crossover arms (M4), 32–64 seeds |
+| **Causal identification** | Determinism + replay implemented; Experiments A, B, C completed with pre-registered floors | Q7 impulse-response experiment; placebo ramps; dose–response |
+| **Scaling** | Single N ≈ 300–500 (plus 32×32, 40×40, 48×48 lattice models in Exps A–C) | Q8 finite-size sweep, 100–2000 |
+| **Generalization** | Agent ecology (EWS, Exp D) + three spatial/hierarchical lattice models (Exps A, B, C) | Substrate (agents/particles/lattice/graph) and topology (torus/cylinder/sphere/Möbius/Klein) replication |
+| **Statistics** | n = 8–16 seeds; hierarchical/cluster bootstrap + 1,056-spec multiverse + 192-run OOD test split implemented | 32–64 seeds; power analysis pre-registered |
+| **Open-endedness** | Ladder O0–O9, internal rungs; two-scale hierarchy collapse/rescue tested in Exp B | Bedau evolutionary activity, novelty rate, major-transition detector, with falsifiers |
+| **Artifacts** | Digests, manifests, dashboard, append-only caches for Exps A–D | One-command replication package; archived manifests; analysis code frozen before data |
 
 The point of the table is not self-flagellation; it is that each row is
 *actionable with the existing instrument*. Determinism is what makes rows 3–6
@@ -459,14 +597,19 @@ npm run research:multiverse -w @fractal-life/simulation            # Q5: 1,056 a
 npm run research:multiverse -w @fractal-life/simulation -- --from-cache  # re-analysis only
 npm run research:ablation -w @fractal-life/simulation              # M4: mutation-supply ablation
 npm run research:ablation -w @fractal-life/simulation -- --from-cache    # re-analysis only
+npm run research:doomsday -w @fractal-life/simulation              # Experiment A: evolutionary doomsday
+npm run research:selfattack -w @fractal-life/simulation            # Experiment B: two-scale self-attack
+npm run research:killswitch -w @fractal-life/simulation            # Experiment C: 736-run kill-switch map
+npm run research:collapse -w @fractal-life/simulation              # Experiment D: 192-run early collapse prediction
 npm run research:scope -w @fractal-life/simulation
 npm run research:experiment -- --verify          # bit-exact reproduction
 ```
 
 Outputs: `research/output/ews.{md,json,csv}`, `ews-multiverse.{md,json,csv}`,
 `ews-multiverse-series.json` (the stored series that makes `--from-cache`
-possible), `ews-ablation.{md,json,csv}`, `ews-ablation-series.json`, `scope.*`,
-`plots/ews.svg`, `plots/ews-multiverse.svg`, `plots/ews-ablation.svg`; manifests
+possible), `ews-ablation.{md,json,csv}`, `ews-ablation-series.json`,
+`doomsday.{md,json,csv}`, `self-attack.{md,json,csv}`, `kill-switch.{md,json,csv}`,
+`collapse-predict.{md,json,csv}`, `scope.*`, `plots/*.svg`; manifests
 under `apps/simulation/research/experiments/`. The dashboard shows the same
 observables live, and the terminal exposes the same commands.
 
