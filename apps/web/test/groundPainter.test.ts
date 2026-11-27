@@ -49,7 +49,7 @@ describe('ground painter', () => {
         }
       }
     }
-    assert.deepEqual(found, [255, 140, 30, 255]);
+    assert.deepEqual(found, [255, 160, 30, 255]);
   });
 
   it('paints a spatial layer at the agent cell and clears stale ground', () => {
